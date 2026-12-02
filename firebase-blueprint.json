@@ -1,0 +1,373 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated Bu Store user preferences, persisted patch checklist, and PII isolated to the owning user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name from Google account.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email address of the user.",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "description": "Preferred UI language.",
+          "enum": ["th", "en"]
+        },
+        "selectedBrand": {
+          "type": "string",
+          "description": "Preferred primary smartphone brand.",
+          "enum": ["Samsung", "Google", "Xiaomi", "OPPO", "Realme", "Vivo", "OnePlus", "Nothing"]
+        },
+        "autoUpdateEnabled": {
+          "type": "boolean",
+          "description": "Opt-in toggle for background auto-update simulation preferences."
+        },
+        "remediatedIds": {
+          "type": "array",
+          "description": "Bounded list of remediated security package IDs persisted across sessions."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "email", "preferredLanguage", "selectedBrand", "autoUpdateEnabled", "remediatedIds", "createdAt", "updatedAt"]
+    },
+    "CommunityMember": {
+      "title": "CommunityMember",
+      "description": "g.dev-inspired Bu Store community member profile without PII for small-team directory.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the member.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "handle": {
+          "type": "string",
+          "description": "Developer or community member handle.",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-.]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Public display name in the community directory.",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "focusTrack": {
+          "type": "string",
+          "description": "Primary Android engineering or enthusiast track.",
+          "enum": ["app_security", "os_updates", "policy_audit", "ui_ux", "qa_tester"]
+        },
+        "primaryBrand": {
+          "type": "string",
+          "description": "Primary Android brand followed by the member.",
+          "enum": ["Samsung", "Google", "Xiaomi", "OPPO", "Realme", "Vivo", "OnePlus", "Nothing"]
+        },
+        "memberTier": {
+          "type": "string",
+          "description": "Community participation tier.",
+          "enum": ["explorer", "contributor"]
+        },
+        "acceptedGuidelines": {
+          "type": "boolean",
+          "description": "Explicit confirmation of Bu Store community rules and code of conduct."
+        },
+        "bio": {
+          "type": "string",
+          "description": "Short member bio.",
+          "minLength": 0,
+          "maxLength": 280
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server enrollment timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server profile update timestamp."
+        }
+      },
+      "required": ["uid", "handle", "displayName", "focusTrack", "primaryBrand", "memberTier", "acceptedGuidelines", "bio", "createdAt", "updatedAt"]
+    },
+    "AuditReport": {
+      "title": "AuditReport",
+      "description": "Saved device policy and app security audit report scoped to its owner.",
+      "type": "object",
+      "properties": {
+        "reportId": {
+          "type": "string",
+          "description": "Deterministic or generated report identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the report owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "brand": {
+          "type": "string",
+          "description": "Smartphone brand audited.",
+          "enum": ["Samsung", "Google", "Xiaomi", "OPPO", "Realme", "Vivo", "OnePlus", "Nothing"]
+        },
+        "totalPackages": {
+          "type": "integer",
+          "description": "Total packages scanned."
+        },
+        "outdatedPolicyCount": {
+          "type": "integer",
+          "description": "Count of packages flagged with outdated SDK or policy violations."
+        },
+        "cloakedRiskCount": {
+          "type": "integer",
+          "description": "Count of packages flagged for deceptive or cloaked behaviors."
+        },
+        "remediatedIds": {
+          "type": "array",
+          "description": "Bounded list of remediated package IDs."
+        },
+        "trustScore": {
+          "type": "integer",
+          "description": "Computed trust score from 0 to 100."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["reportId", "ownerUid", "brand", "totalPackages", "outdatedPolicyCount", "cloakedRiskCount", "remediatedIds", "trustScore", "createdAt", "updatedAt"]
+    },
+    "CommunityFlag": {
+      "title": "CommunityFlag",
+      "description": "Small-team community policy flag submitted for admin review and moderation.",
+      "type": "object",
+      "properties": {
+        "flagId": {
+          "type": "string",
+          "description": "Flag document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reporterUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the submitting member.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reporterHandle": {
+          "type": "string",
+          "description": "Member handle displayed in small-team review queue.",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-.]+$"
+        },
+        "appName": {
+          "type": "string",
+          "description": "App or module name under review.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "packageName": {
+          "type": "string",
+          "description": "Android package name under review.",
+          "minLength": 3,
+          "maxLength": 120,
+          "pattern": "^[a-zA-Z0-9_.]+$"
+        },
+        "category": {
+          "type": "string",
+          "description": "Policy category observed.",
+          "enum": ["cloaked_behavior", "outdated_sdk", "cleartext_network", "permission_overreach"]
+        },
+        "note": {
+          "type": "string",
+          "description": "Technical finding note for team review.",
+          "minLength": 5,
+          "maxLength": 280
+        },
+        "status": {
+          "type": "string",
+          "description": "Moderation status controlled by admin.",
+          "enum": ["pending", "verified", "dismissed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server moderation update timestamp."
+        }
+      },
+      "required": ["flagId", "reporterUid", "reporterHandle", "appName", "packageName", "category", "note", "status", "createdAt", "updatedAt"]
+    },
+    "UsbDeviceScan": {
+      "title": "UsbDeviceScan",
+      "description": "Sanitized USB live device inspection and root posture summary scoped strictly to its owning user.",
+      "type": "object",
+      "properties": {
+        "scanId": {
+          "type": "string",
+          "description": "Deterministic or generated USB scan identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "brand": {
+          "type": "string",
+          "description": "Detected or matched Android brand.",
+          "enum": ["Samsung", "Google", "Xiaomi", "OPPO", "Realme", "Vivo", "OnePlus", "Nothing", "Custom"]
+        },
+        "hostOs": {
+          "type": "string",
+          "description": "Host operating system used for USB bridge.",
+          "enum": ["linux_mint", "windows_11", "webusb"]
+        },
+        "deviceModel": {
+          "type": "string",
+          "description": "Sanitized device model label.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "androidVersion": {
+          "type": "string",
+          "description": "Android OS version string.",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "rootTier": {
+          "type": "string",
+          "description": "Detected root access tier.",
+          "enum": ["adb_root", "su_magisk", "su_kernelsu", "su_apatch", "su_generic", "unrooted"]
+        },
+        "deviceTrustTier": {
+          "type": "string",
+          "description": "Computed device trust classification.",
+          "enum": ["Trusted", "Known", "Unknown", "Suspicious"]
+        },
+        "serialHash": {
+          "type": "string",
+          "description": "Truncated SHA-256 hash of USB serial (never raw serial or IMEI).",
+          "minLength": 4,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "flaggedArtifactCount": {
+          "type": "integer",
+          "description": "Count of flagged internal files or expired caches."
+        },
+        "policyRiskCount": {
+          "type": "integer",
+          "description": "Count of detected MDM, Family Link, or hourly bot risks."
+        },
+        "queuedPurgeCount": {
+          "type": "integer",
+          "description": "Count of confirmed cleanup actions."
+        },
+        "trustScore": {
+          "type": "integer",
+          "description": "Computed device trust score from 0 to 100."
+        },
+        "verdictSummary": {
+          "type": "string",
+          "description": "Concise sanitized verdict summary without PII.",
+          "minLength": 1,
+          "maxLength": 280
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["scanId", "ownerUid", "brand", "hostOs", "deviceModel", "androidVersion", "rootTier", "deviceTrustTier", "serialHash", "flaggedArtifactCount", "policyRiskCount", "queuedPurgeCount", "trustScore", "verdictSummary", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": {
+        "$ref": "#/entities/UserAccount"
+      },
+      "description": "Private user account settings, persisted remediation checklist, and PII isolated strictly to the owning user."
+    },
+    "/communityMembers/{uid}": {
+      "schema": {
+        "$ref": "#/entities/CommunityMember"
+      },
+      "description": "g.dev-style small-team community directory profiles without PII, readable by signed-in verified members and writable by the owner."
+    },
+    "/auditReports/{reportId}": {
+      "schema": {
+        "$ref": "#/entities/AuditReport"
+      },
+      "description": "Saved security and outdated/cloaked policy audit snapshots owned by individual users."
+    },
+    "/communityFlags/{flagId}": {
+      "schema": {
+        "$ref": "#/entities/CommunityFlag"
+      },
+      "description": "Community-submitted app policy flags moderated by the project admin."
+    },
+    "/usbDeviceScans/{scanId}": {
+      "schema": {
+        "$ref": "#/entities/UsbDeviceScan"
+      },
+      "description": "Sanitized USB live device & root filesystem audit summaries scoped strictly to the owning user."
+    }
+  }
+}

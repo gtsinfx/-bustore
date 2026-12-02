@@ -1,0 +1,56 @@
+{
+  "id": "/",
+  "name": "Bu Store - Android Policy Guard & Update Hub",
+  "short_name": "Bu Store",
+  "description": "ตรวจสอบนโยบายล้าหลังและพฤติกรรมอำพรางผู้ใช้ เช็คสถานะอัปเดตตามยี่ห้อหลัก สแกนความปลอดภัยด้วย Gemini AI และชุมชนนักพัฒนา Android",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "background_color": "#FFFFFF",
+  "theme_color": "#1877F2",
+  "orientation": "any",
+  "categories": ["utilities", "developer", "security"],
+  "shortcuts": [
+    {
+      "name": "Bu Store Shield Scanner",
+      "short_name": "Shield Scan",
+      "description": "สแกนใบอนุญาตปลอม บอทรายชั่วโมง และนโยบายอำพรางด้วย Gemini AI",
+      "url": "/#bustore-shield-scanner",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Bu Mobile PWA (g.dev/gtsinfx)",
+      "short_name": "Bu Mobile",
+      "description": "เปิดโหมดเฉพาะมือถือสำหรับทดสอบ g.dev/gtsinfx",
+      "url": "/mobile",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

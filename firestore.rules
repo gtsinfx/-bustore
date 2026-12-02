@@ -1,0 +1,421 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny Catch-All)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Security Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'gtsinfx@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidBrand(brand) {
+      return brand in ['Samsung', 'Google', 'Xiaomi', 'OPPO', 'Realme', 'Vivo', 'OnePlus', 'Nothing'];
+    }
+
+    function isValidUsbBrand(brand) {
+      return brand in ['Samsung', 'Google', 'Xiaomi', 'OPPO', 'Realme', 'Vivo', 'OnePlus', 'Nothing', 'Custom'];
+    }
+
+    function isValidIdList(arr) {
+      return arr is list
+        && arr.size() <= 30
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() >= 1 && arr[0].size() <= 64));
+    }
+
+    // Entity 1: UserAccount (/users/{uid})
+    function isValidUserAccount(data, uid) {
+      return data.keys().hasAll([
+        'uid',
+        'displayName',
+        'email',
+        'preferredLanguage',
+        'selectedBrand',
+        'autoUpdateEnabled',
+        'remediatedIds',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'uid',
+        'displayName',
+        'email',
+        'preferredLanguage',
+        'selectedBrand',
+        'autoUpdateEnabled',
+        'remediatedIds',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.uid is string && data.uid == uid && data.uid == request.auth.uid && isValidId(data.uid)
+      && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+      && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+      && data.preferredLanguage in ['th', 'en']
+      && isValidBrand(data.selectedBrand)
+      && data.autoUpdateEnabled is bool
+      && isValidIdList(data.remediatedIds)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    // Entity 2: CommunityMember (/communityMembers/{uid})
+    function isValidCommunityMember(data, uid) {
+      return data.keys().hasAll([
+        'uid',
+        'handle',
+        'displayName',
+        'focusTrack',
+        'primaryBrand',
+        'memberTier',
+        'acceptedGuidelines',
+        'bio',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'uid',
+        'handle',
+        'displayName',
+        'focusTrack',
+        'primaryBrand',
+        'memberTier',
+        'acceptedGuidelines',
+        'bio',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.uid is string && data.uid == uid && data.uid == request.auth.uid && isValidId(data.uid)
+      && data.handle is string && data.handle.size() >= 3 && data.handle.size() <= 32 && data.handle.matches('^[a-zA-Z0-9_\\-.]+$')
+      && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 64
+      && data.focusTrack in ['app_security', 'os_updates', 'policy_audit', 'ui_ux', 'qa_tester']
+      && isValidBrand(data.primaryBrand)
+      && data.memberTier in ['explorer', 'contributor']
+      && data.acceptedGuidelines is bool && data.acceptedGuidelines == true
+      && data.bio is string && data.bio.size() <= 280
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    // Entity 3: AuditReport (/auditReports/{reportId})
+    function isValidAuditReport(data, reportId) {
+      return data.keys().hasAll([
+        'reportId',
+        'ownerUid',
+        'brand',
+        'totalPackages',
+        'outdatedPolicyCount',
+        'cloakedRiskCount',
+        'remediatedIds',
+        'trustScore',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'reportId',
+        'ownerUid',
+        'brand',
+        'totalPackages',
+        'outdatedPolicyCount',
+        'cloakedRiskCount',
+        'remediatedIds',
+        'trustScore',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.reportId is string && data.reportId == reportId && isValidId(data.reportId)
+      && data.ownerUid is string && data.ownerUid == request.auth.uid && isValidId(data.ownerUid)
+      && isValidBrand(data.brand)
+      && data.totalPackages is int && data.totalPackages >= 0 && data.totalPackages <= 100
+      && data.outdatedPolicyCount is int && data.outdatedPolicyCount >= 0 && data.outdatedPolicyCount <= 100
+      && data.cloakedRiskCount is int && data.cloakedRiskCount >= 0 && data.cloakedRiskCount <= 100
+      && isValidIdList(data.remediatedIds)
+      && data.trustScore is int && data.trustScore >= 0 && data.trustScore <= 100
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    // Entity 4: CommunityFlag (/communityFlags/{flagId})
+    function isValidCommunityFlag(data, flagId) {
+      return data.keys().hasAll([
+        'flagId',
+        'reporterUid',
+        'reporterHandle',
+        'appName',
+        'packageName',
+        'category',
+        'note',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'flagId',
+        'reporterUid',
+        'reporterHandle',
+        'appName',
+        'packageName',
+        'category',
+        'note',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.flagId is string && data.flagId == flagId && isValidId(data.flagId)
+      && data.reporterUid is string && isValidId(data.reporterUid)
+      && data.reporterHandle is string && data.reporterHandle.size() >= 2 && data.reporterHandle.size() <= 32 && data.reporterHandle.matches('^[a-zA-Z0-9_\\-.]+$')
+      && data.appName is string && data.appName.size() >= 2 && data.appName.size() <= 80
+      && data.packageName is string && data.packageName.size() >= 3 && data.packageName.size() <= 120 && data.packageName.matches('^[a-zA-Z0-9_.]+$')
+      && data.category in ['cloaked_behavior', 'outdated_sdk', 'cleartext_network', 'permission_overreach']
+      && data.note is string && data.note.size() >= 5 && data.note.size() <= 280
+      && data.status in ['pending', 'verified', 'dismissed']
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    // Entity 5: UsbDeviceScan (/usbDeviceScans/{scanId})
+    function isValidUsbDeviceScan(data, scanId) {
+      return data.keys().hasAll([
+        'scanId',
+        'ownerUid',
+        'brand',
+        'hostOs',
+        'deviceModel',
+        'androidVersion',
+        'rootTier',
+        'deviceTrustTier',
+        'serialHash',
+        'flaggedArtifactCount',
+        'policyRiskCount',
+        'queuedPurgeCount',
+        'trustScore',
+        'verdictSummary',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'scanId',
+        'ownerUid',
+        'brand',
+        'hostOs',
+        'deviceModel',
+        'androidVersion',
+        'rootTier',
+        'deviceTrustTier',
+        'serialHash',
+        'flaggedArtifactCount',
+        'policyRiskCount',
+        'queuedPurgeCount',
+        'trustScore',
+        'verdictSummary',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.scanId is string && data.scanId == scanId && isValidId(data.scanId)
+      && data.ownerUid is string && data.ownerUid == request.auth.uid && isValidId(data.ownerUid)
+      && isValidUsbBrand(data.brand)
+      && data.hostOs in ['linux_mint', 'windows_11', 'webusb']
+      && data.deviceModel is string && data.deviceModel.size() >= 1 && data.deviceModel.size() <= 80
+      && data.androidVersion is string && data.androidVersion.size() >= 1 && data.androidVersion.size() <= 24
+      && data.rootTier in ['adb_root', 'su_magisk', 'su_kernelsu', 'su_apatch', 'su_generic', 'unrooted']
+      && data.deviceTrustTier in ['Trusted', 'Known', 'Unknown', 'Suspicious']
+      && data.serialHash is string && data.serialHash.size() >= 4 && data.serialHash.size() <= 24 && data.serialHash.matches('^[a-zA-Z0-9_\\-]+$')
+      && data.flaggedArtifactCount is int && data.flaggedArtifactCount >= 0 && data.flaggedArtifactCount <= 500
+      && data.policyRiskCount is int && data.policyRiskCount >= 0 && data.policyRiskCount <= 100
+      && data.queuedPurgeCount is int && data.queuedPurgeCount >= 0 && data.queuedPurgeCount <= 100
+      && data.trustScore is int && data.trustScore >= 0 && data.trustScore <= 100
+      && data.verdictSummary is string && data.verdictSummary.size() >= 1 && data.verdictSummary.size() <= 280
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    // Match 1: Private User Account (/users/{uid})
+    match /users/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow list: if false;
+      allow create: if isValidId(uid)
+        && isOwner(uid)
+        && isValidUserAccount(incoming(), uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid)
+        && isOwner(uid)
+        && isValidUserAccount(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'preferredLanguage',
+          'selectedBrand',
+          'autoUpdateEnabled',
+          'remediatedIds',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Match 2: g.dev-style Small-Team Community Directory (/communityMembers/{uid}) - Zero PII
+    match /communityMembers/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || (isSignedIn() && existing().acceptedGuidelines == true));
+      allow list: if isSignedIn() && resource.data.acceptedGuidelines == true;
+      allow create: if isValidId(uid)
+        && isOwner(uid)
+        && isValidCommunityMember(incoming(), uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid)
+        && isOwner(uid)
+        && isValidCommunityMember(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'handle',
+          'displayName',
+          'focusTrack',
+          'primaryBrand',
+          'memberTier',
+          'bio',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(uid) && (isOwner(uid) || isAdmin());
+    }
+
+    // Match 3: Security & Policy Audit Reports (/auditReports/{reportId})
+    match /auditReports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isValidId(reportId)
+        && isSignedIn()
+        && isValidAuditReport(incoming(), reportId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(reportId)
+        && isSignedIn()
+        && existing().ownerUid == request.auth.uid
+        && isValidAuditReport(incoming(), reportId)
+        && incoming().reportId == existing().reportId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'brand',
+          'totalPackages',
+          'outdatedPolicyCount',
+          'cloakedRiskCount',
+          'remediatedIds',
+          'trustScore',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(reportId) && isSignedIn() && existing().ownerUid == request.auth.uid;
+    }
+
+    // Match 4: Community Flags & Admin Moderation Queue (/communityFlags/{flagId})
+    match /communityFlags/{flagId} {
+      allow get: if isValidId(flagId) && isSignedIn() && (
+        existing().status == 'verified'
+        || existing().reporterUid == request.auth.uid
+        || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.status == 'verified'
+        || resource.data.reporterUid == request.auth.uid
+        || isAdmin()
+      );
+      allow create: if isValidId(flagId)
+        && isSignedIn()
+        && isValidCommunityFlag(incoming(), flagId)
+        && incoming().reporterUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(flagId)
+        && isAdmin()
+        && isValidCommunityFlag(incoming(), flagId)
+        && incoming().flagId == existing().flagId
+        && incoming().reporterUid == existing().reporterUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          existing().status == 'pending'
+          || incoming().status == existing().status
+        )
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(flagId) && (
+        (isSignedIn() && existing().reporterUid == request.auth.uid && existing().status == 'pending')
+        || isAdmin()
+      );
+    }
+
+    // Match 5: USB Live Device & Root Scans (/usbDeviceScans/{scanId})
+    match /usbDeviceScans/{scanId} {
+      allow get: if isValidId(scanId) && isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if isValidId(scanId)
+        && isSignedIn()
+        && isValidUsbDeviceScan(incoming(), scanId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(scanId)
+        && isSignedIn()
+        && existing().ownerUid == request.auth.uid
+        && isValidUsbDeviceScan(incoming(), scanId)
+        && incoming().scanId == existing().scanId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'brand',
+          'hostOs',
+          'deviceModel',
+          'androidVersion',
+          'rootTier',
+          'deviceTrustTier',
+          'serialHash',
+          'flaggedArtifactCount',
+          'policyRiskCount',
+          'queuedPurgeCount',
+          'trustScore',
+          'verdictSummary',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(scanId) && isSignedIn() && existing().ownerUid == request.auth.uid;
+    }
+
+    // Admin registry lookup (read-only for verified user own check)
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow list, write: if false;
+    }
+  }
+}

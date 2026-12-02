@@ -1,0 +1,6 @@
+{
+  "name": "Android Update Assistant - ตัวช่วยอัปเดตระบบแอนดรอยด์",
+  "description": "แอพตรวจเช็คสถานะอัปเดตระบบแอนดรอยด์ จำลองการติดตั้ง OTA เช็คความพร้อมของอุปกรณ์ ข้อมูลความปลอดภัย และไทม์ไลน์ Android 15 & 16",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
