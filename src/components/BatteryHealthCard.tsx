@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import {
   Battery,
   BatteryCharging,
@@ -19,7 +19,10 @@ import {
   generateBatteryTelemetry24h,
   PRE_UPDATE_BATTERY_TIPS,
 } from '../data/batteryHealthHelper';
-import { BatteryDischargeChart } from './BatteryDischargeChart';
+
+const BatteryDischargeChart = lazy(() =>
+  import('./BatteryDischargeChart').then((module) => ({ default: module.BatteryDischargeChart }))
+);
 
 interface BatteryHealthCardProps {
   device: DeviceProfile;
@@ -370,7 +373,15 @@ export const BatteryHealthCard: React.FC<BatteryHealthCardProps> = ({
         </div>
 
         {/* D3 24h Discharge Chart */}
-        <BatteryDischargeChart device={device} language={language} />
+        <Suspense
+          fallback={
+            <div className="flex min-h-64 items-center justify-center text-sm text-slate-500" role="status">
+              Loading battery chart...
+            </div>
+          }
+        >
+          <BatteryDischargeChart device={device} language={language} />
+        </Suspense>
 
         {/* Pre-Update Battery Tips */}
         <div>

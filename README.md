@@ -89,6 +89,8 @@
 
 ## การติดตั้งและรันใช้งาน (Setup & Development)
 
+คู่มือติดตั้งและแก้ไขปัญหาบน Linux Mint: [docs/linux-installation.md](docs/linux-installation.md)
+
 ### 1. ติดตั้ง Dependencies
 ```bash
 npm install

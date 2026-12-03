@@ -48,30 +48,10 @@ self.addEventListener('message', (event) => {
 
   if (data.type === 'CACHE_WIKIPEDIA_AGGRESSIVE') {
     event.waitUntil(
-      (async () => {
-        try {
-          const shellCache = await caches.open(CACHE_NAME);
-          await shellCache.addAll(CORE_ASSETS);
-        } catch {
-          // ignore shell pre-warm errors
-        }
-
-        if (data.payload) {
-          try {
-            const wikiCache = await caches.open(WIKI_OFFLINE_CACHE);
-            const response = new Response(JSON.stringify(data.payload), {
-              status: 200,
-              headers: {
-                'Content-Type': 'application/json; charset=utf-8',
-                'Cache-Control': 'public, max-age=31536000',
-              },
-            });
-            await wikiCache.put(WIKI_OFFLINE_URL, response);
-          } catch {
-            // ignore cache write errors
-          }
-        }
-      })()
+      caches
+        .open(CACHE_NAME)
+        .then((cache) => cache.addAll(CORE_ASSETS))
+        .catch(() => undefined)
     );
   } else if (data.type === 'CLEAR_WIKIPEDIA_AGGRESSIVE') {
     event.waitUntil(caches.delete(WIKI_OFFLINE_CACHE).catch(() => undefined));

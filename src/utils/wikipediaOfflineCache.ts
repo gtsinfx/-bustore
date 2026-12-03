@@ -28,6 +28,11 @@ export interface WikipediaCacheStats {
   snapshotVersion?: string | null;
 }
 
+interface CachedSnapshot {
+  snapshot: AggressiveWikiCacheSnapshot;
+  sizeBytes: number;
+}
+
 export function buildWikitextExport(rows: WikipediaDeviceEntry[]): string {
   let out = `{| class="wikitable sortable"\n`;
   out += `|+ รายชื่ออุปกรณ์ Android และสถานะการอัปเกรดระบบปฏิบัติการ (Android System Update & Eligibility Matrix)\n`;
@@ -68,32 +73,21 @@ export function isAggressiveWikiCacheEnabled(): boolean {
   }
 }
 
-function readLocalSnapshot(): AggressiveWikiCacheSnapshot | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = window.localStorage.getItem(WIKI_SNAPSHOT_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as AggressiveWikiCacheSnapshot;
-    if (!parsed || !Array.isArray(parsed.entries) || parsed.entries.length === 0) {
-      return null;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-async function readCacheApiSnapshot(): Promise<AggressiveWikiCacheSnapshot | null> {
+async function readCacheApiSnapshot(): Promise<CachedSnapshot | null> {
   if (typeof window === 'undefined' || !('caches' in window)) return null;
   try {
     const cache = await window.caches.open(WIKI_CACHE_BUCKET);
     const match = await cache.match(WIKI_CACHE_JSON_URL);
     if (!match) return null;
-    const parsed = (await match.json()) as AggressiveWikiCacheSnapshot;
+    const serialized = await match.text();
+    const parsed = JSON.parse(serialized) as AggressiveWikiCacheSnapshot;
     if (!parsed || !Array.isArray(parsed.entries) || parsed.entries.length === 0) {
       return null;
     }
-    return parsed;
+    return {
+      snapshot: parsed,
+      sizeBytes: new TextEncoder().encode(serialized).byteLength,
+    };
   } catch {
     return null;
   }
@@ -133,12 +127,6 @@ export async function persistWikipediaOfflineSnapshot(): Promise<AggressiveWikiC
   const serialized = JSON.stringify(snapshot);
 
   if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(WIKI_SNAPSHOT_STORAGE_KEY, serialized);
-    } catch {
-      // ignore localStorage quota/privacy errors
-    }
-
     if ('caches' in window) {
       try {
         const cache = await window.caches.open(WIKI_CACHE_BUCKET);
@@ -159,26 +147,17 @@ export async function persistWikipediaOfflineSnapshot(): Promise<AggressiveWikiC
 
   postMessageToServiceWorker({
     type: 'CACHE_WIKIPEDIA_AGGRESSIVE',
-    payload: snapshot,
   });
 
   return snapshot;
 }
 
 export async function clearWikipediaOfflineSnapshot(): Promise<void> {
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && 'caches' in window) {
     try {
-      window.localStorage.removeItem(WIKI_SNAPSHOT_STORAGE_KEY);
+      await window.caches.delete(WIKI_CACHE_BUCKET);
     } catch {
-      // ignore localStorage errors
-    }
-
-    if ('caches' in window) {
-      try {
-        await window.caches.delete(WIKI_CACHE_BUCKET);
-      } catch {
-        // ignore Cache API errors
-      }
+      // ignore Cache API errors
     }
   }
 
@@ -189,20 +168,10 @@ export async function clearWikipediaOfflineSnapshot(): Promise<void> {
 
 export async function getWikipediaCacheStats(): Promise<WikipediaCacheStats> {
   const enabled = isAggressiveWikiCacheEnabled();
-  const localSnap = readLocalSnapshot();
   const swSnap = await readCacheApiSnapshot();
 
-  const activeSnap = swSnap || localSnap;
-  let sizeKb = 0;
-
-  if (activeSnap) {
-    try {
-      const bytes = new Blob([JSON.stringify(activeSnap)]).size;
-      sizeKb = Math.max(1, Math.round(bytes / 1024));
-    } catch {
-      sizeKb = Math.max(1, Math.round(JSON.stringify(activeSnap).length / 1024));
-    }
-  }
+  const activeSnap = swSnap?.snapshot;
+  const sizeKb = swSnap ? Math.max(1, Math.round(swSnap.sizeBytes / 1024)) : 0;
 
   return {
     enabled,
@@ -210,9 +179,22 @@ export async function getWikipediaCacheStats(): Promise<WikipediaCacheStats> {
     count: activeSnap?.entryCount ?? 0,
     sizeKb,
     hasSwCache: Boolean(swSnap),
-    hasLocalSnapshot: Boolean(localSnap),
+    hasLocalSnapshot: false,
     snapshotVersion: activeSnap?.version ?? null,
   };
+}
+
+function deferLocalStorageWrite(key: string, value: string): void {
+  if (typeof window === 'undefined') return;
+
+  const write = () => {
+    try {
+      window.localStorage.setItem(key, value);
+    } catch {
+      // ignore storage errors
+    }
+  };
+  window.setTimeout(write, 0);
 }
 
 export async function setAggressiveWikiCacheEnabled(enabled: boolean): Promise<{
@@ -220,13 +202,7 @@ export async function setAggressiveWikiCacheEnabled(enabled: boolean): Promise<{
   snapshot: AggressiveWikiCacheSnapshot | null;
   stats: WikipediaCacheStats;
 }> {
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(AGGRESSIVE_CACHE_ENABLED_KEY, enabled ? '1' : '0');
-    } catch {
-      // ignore storage errors
-    }
-  }
+  deferLocalStorageWrite(AGGRESSIVE_CACHE_ENABLED_KEY, enabled ? '1' : '0');
 
   let snapshot: AggressiveWikiCacheSnapshot | null = null;
   if (enabled) {
@@ -248,8 +224,7 @@ export async function loadWikipediaTableWithCache(preferCache: boolean): Promise
 
   if (preferCache || isOffline) {
     const swSnap = await readCacheApiSnapshot();
-    const localSnap = readLocalSnapshot();
-    const snap = swSnap || localSnap;
+    const snap = swSnap?.snapshot;
     if (snap && snap.entries.length > 0) {
       return {
         data: snap.entries,
