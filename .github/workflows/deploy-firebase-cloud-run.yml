@@ -1,0 +1,75 @@
+name: Deploy Firebase Hosting and Cloud Run
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  GCP_PROJECT_ID: gen-lang-client-0533913003
+  GCP_REGION: asia-southeast1
+  CLOUD_RUN_SERVICE: bu-store-api
+
+jobs:
+  deploy:
+    name: Build and deploy app
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check
+        run: npm run lint
+
+      - name: Build frontend and backend
+        run: npm run build
+
+      - name: Validate deployment configuration
+        env:
+          WIF_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          DEPLOY_SERVICE_ACCOUNT: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          RUN_SERVICE_ACCOUNT: ${{ vars.GCP_RUN_SERVICE_ACCOUNT }}
+        run: |
+          test -n "$WIF_PROVIDER" || { echo "::error::Set the GCP_WORKLOAD_IDENTITY_PROVIDER repository variable."; exit 1; }
+          test -n "$DEPLOY_SERVICE_ACCOUNT" || { echo "::error::Set the GCP_DEPLOY_SERVICE_ACCOUNT repository variable."; exit 1; }
+          test -n "$RUN_SERVICE_ACCOUNT" || { echo "::error::Set the GCP_RUN_SERVICE_ACCOUNT repository variable."; exit 1; }
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: Set up Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ env.GCP_PROJECT_ID }}
+
+      - name: Deploy API to Cloud Run
+        env:
+          RUN_SERVICE_ACCOUNT: ${{ vars.GCP_RUN_SERVICE_ACCOUNT }}
+        run: |
+          gcloud run deploy "$CLOUD_RUN_SERVICE" \
+            --project "$GCP_PROJECT_ID" \
+            --region "$GCP_REGION" \
+            --source . \
+            --allow-unauthenticated \
+            --max 1 \
+            --service-account "$RUN_SERVICE_ACCOUNT" \
+            --set-env-vars NODE_ENV=production \
+            --set-secrets GEMINI_API_KEY=GEMINI_API_KEY:latest \
+            --timeout 3600
+
+      - name: Deploy frontend to Firebase Hosting
+        run: npx --yes firebase-tools@15.38.0 deploy --only hosting --project "$GCP_PROJECT_ID" --non-interactive
