@@ -29,6 +29,8 @@ interface WikipediaMasterTableProps {
   onOpenSettings: () => void;
 }
 
+const TABLE_PAGE_SIZE = 25;
+
 export const WikipediaMasterTable: React.FC<WikipediaMasterTableProps> = ({
   language,
   aggressiveCacheEnabled,
@@ -40,9 +42,16 @@ export const WikipediaMasterTable: React.FC<WikipediaMasterTableProps> = ({
   const [entries, setEntries] = useState<WikipediaDeviceEntry[]>(WIKIPEDIA_MASTER_DATASET);
   const [dataSource, setDataSource] = useState<'live' | 'aggressive-cache'>('live');
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filterBrand, setFilterBrand] = useState('All');
   const [filterStatus, setFilterStatus] = useState('All');
+  const [page, setPage] = useState(0);
   const [copiedFormat, setCopiedFormat] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), 180);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   useEffect(() => {
     let cancelled = false;
@@ -67,24 +76,38 @@ export const WikipediaMasterTable: React.FC<WikipediaMasterTableProps> = ({
     return ['All', ...Array.from(new Set(entries.map((d) => d.brand)))];
   }, [entries]);
 
+  const searchableEntries = useMemo(
+    () =>
+      entries.map((entry) => ({
+        entry,
+        searchText: `${entry.model} ${entry.brand} ${entry.modelCode} ${entry.targetOS}`.toLowerCase(),
+      })),
+    [entries]
+  );
+
   const filteredData = useMemo(() => {
-    return entries.filter((d) => {
-      const matchSearch =
-        search.trim() === '' ||
-        d.model.toLowerCase().includes(search.toLowerCase()) ||
-        d.brand.toLowerCase().includes(search.toLowerCase()) ||
-        d.modelCode.toLowerCase().includes(search.toLowerCase()) ||
-        d.targetOS.toLowerCase().includes(search.toLowerCase());
+    const query = debouncedSearch.trim().toLowerCase();
+    return searchableEntries
+      .filter(({ entry, searchText }) => {
+        const matchSearch = query === '' || searchText.includes(query);
 
-      const matchBrand = filterBrand === 'All' || d.brand === filterBrand;
-      const matchStatus =
-        filterStatus === 'All' ||
-        (filterStatus === 'ready' && (d.statusEn === 'Available Now' || d.statusEn === 'Rolling Out')) ||
-        (filterStatus === 'eol' && d.statusEn === 'End of Life');
+        const matchBrand = filterBrand === 'All' || entry.brand === filterBrand;
+        const matchStatus =
+          filterStatus === 'All' ||
+          (filterStatus === 'ready' &&
+            (entry.statusEn === 'Available Now' || entry.statusEn === 'Rolling Out')) ||
+          (filterStatus === 'eol' && entry.statusEn === 'End of Life');
 
-      return matchSearch && matchBrand && matchStatus;
-    });
-  }, [entries, search, filterBrand, filterStatus]);
+        return matchSearch && matchBrand && matchStatus;
+      })
+      .map(({ entry }) => entry);
+  }, [searchableEntries, debouncedSearch, filterBrand, filterStatus]);
+
+  useEffect(() => {
+    setPage(0);
+  }, [debouncedSearch, entries, filterBrand, filterStatus]);
+
+  const visibleData = filteredData.slice(page * TABLE_PAGE_SIZE, (page + 1) * TABLE_PAGE_SIZE);
 
   const generateWikitext = () => buildWikitextExport(filteredData);
   const generateMarkdown = () => buildMarkdownExport(filteredData);
@@ -275,11 +298,11 @@ export const WikipediaMasterTable: React.FC<WikipediaMasterTableProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0] dark:divide-slate-700/80">
-                {filteredData.map((row, idx) => {
+                {visibleData.map((row) => {
                   const isReady = row.statusEn === 'Available Now';
                   const isEol = row.statusEn === 'End of Life';
                   return (
-                    <tr key={idx} className="hover:bg-[#F4F6F9] dark:hover:bg-[#242B34] transition-colors">
+                    <tr key={row.modelCode} className="hover:bg-[#F4F6F9] dark:hover:bg-[#242B34] transition-colors">
                       <td className="py-3 px-4 font-bold text-[#1E242B] dark:text-slate-100 whitespace-nowrap">{row.brand}</td>
                       <td className="py-3 px-4 font-medium text-[#1E242B] dark:text-slate-100 whitespace-nowrap">{row.model}</td>
                       <td className="py-3 px-3 font-mono text-[11px] whitespace-nowrap">{row.modelCode}</td>
@@ -299,6 +322,32 @@ export const WikipediaMasterTable: React.FC<WikipediaMasterTableProps> = ({
             </table>
           </div>
         </div>
+        {filteredData.length > TABLE_PAGE_SIZE && (
+          <div className="mt-4 flex items-center justify-between gap-3 text-xs text-[#64748B] dark:text-slate-400">
+            <span>
+              {page * TABLE_PAGE_SIZE + 1}-
+              {Math.min((page + 1) * TABLE_PAGE_SIZE, filteredData.length)} / {filteredData.length}
+            </span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setPage((current) => Math.max(0, current - 1))}
+                disabled={page === 0}
+                className="min-h-[38px] px-3 rounded-lg border border-[#E2E8F0] disabled:opacity-50"
+              >
+                {isThai ? 'ก่อนหน้า' : 'Previous'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPage((current) => current + 1)}
+                disabled={(page + 1) * TABLE_PAGE_SIZE >= filteredData.length}
+                className="min-h-[38px] px-3 rounded-lg border border-[#E2E8F0] disabled:opacity-50"
+              >
+                {isThai ? 'ถัดไป' : 'Next'}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );

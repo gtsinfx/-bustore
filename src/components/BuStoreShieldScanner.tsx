@@ -125,6 +125,107 @@ const SAMPLE_LOG_AND_POLICY_SNIPPET = `[2026-11-22 01:02:14] CRON_WORKER pkg=com
 </policy-bundle>`;
 
 const EXPIRATION_AGE_MS = 1000 * 60 * 60 * 24 * 30; // 30 days threshold for expired hint
+const STORAGE_INVENTORY_CACHE_TTL_MS = 30_000;
+const storageTextEncoder = new TextEncoder();
+
+interface BrowserStorageInventory {
+  items: LocalStorageArtifact[];
+  quota: number;
+  usage: number;
+}
+
+let storageInventoryCache: { value: BrowserStorageInventory; scannedAt: number } | null = null;
+let storageInventoryPromise: Promise<BrowserStorageInventory> | null = null;
+
+async function scanBrowserStorageInventory(): Promise<BrowserStorageInventory> {
+  const now = Date.now();
+  if (storageInventoryCache && now - storageInventoryCache.scannedAt < STORAGE_INVENTORY_CACHE_TTL_MS) {
+    return storageInventoryCache.value;
+  }
+  if (storageInventoryPromise) return storageInventoryPromise;
+
+  storageInventoryPromise = (async () => {
+    const items: LocalStorageArtifact[] = [];
+    let quota = 0;
+    let usage = 0;
+
+    if (typeof navigator !== 'undefined' && navigator.storage?.estimate) {
+      try {
+        const estimate = await navigator.storage.estimate();
+        quota = Math.round((estimate.quota ?? 0) / (1024 * 1024));
+        usage = Number(((estimate.usage ?? 0) / (1024 * 1024)).toFixed(2));
+      } catch {
+        // Keep the scanner usable when storage estimates are unavailable.
+      }
+    }
+
+    if (typeof caches !== 'undefined') {
+      try {
+        const keys = await caches.keys();
+        const cacheItems = await Promise.all(
+          keys.map(async (cacheKey) => {
+            const cache = await caches.open(cacheKey);
+            const requests = await cache.keys();
+            const isOldVersion =
+              (cacheKey !== 'bustore-pwa-v2' && cacheKey !== 'bustore-wiki-offline-v1') &&
+              (cacheKey.includes('bustore-pwa-v1') ||
+                cacheKey.toLowerCase().includes('expired') ||
+                cacheKey.toLowerCase().includes('tmp'));
+            return {
+              id: `cache:${cacheKey}`,
+              key: cacheKey,
+              storageType: 'cache_storage' as const,
+              sizeBytes: requests.length * 4096,
+              ageDays: isOldVersion ? 45 : 1,
+              expired: isOldVersion,
+              preview: `CacheStorage (${requests.length} cached entries)`,
+            };
+          })
+        );
+        items.push(...cacheItems);
+      } catch {
+        // ignore restricted cache storage
+      }
+    }
+
+    if (typeof localStorage !== 'undefined') {
+      try {
+        for (let i = 0; i < localStorage.length; i += 1) {
+          const key = localStorage.key(i);
+          if (!key) continue;
+          const value = localStorage.getItem(key) || '';
+          const lower = (key + value).toLowerCase();
+          const hasExpiredTag =
+            lower.includes('expired') ||
+            lower.includes('legacy') ||
+            lower.includes('old_policy') ||
+            lower.includes('tmp_token');
+          items.push({
+            id: `ls:${key}`,
+            key,
+            storageType: 'local_storage',
+            sizeBytes: storageTextEncoder.encode(value).byteLength,
+            ageDays: hasExpiredTag ? 38 : 1,
+            expired: hasExpiredTag,
+            preview: value.slice(0, 220),
+          });
+        }
+      } catch {
+        // ignore restricted storage
+      }
+    }
+
+    return { items, quota, usage };
+  })();
+
+  try {
+    const value = await storageInventoryPromise;
+    storageInventoryCache = { value, scannedAt: Date.now() };
+    return value;
+  } finally {
+    storageInventoryPromise = null;
+  }
+}
 
 export const BuStoreShieldScanner: React.FC<BuStoreShieldScannerProps> = ({
   device,
@@ -190,75 +291,15 @@ export const BuStoreShieldScanner: React.FC<BuStoreShieldScannerProps> = ({
       ];
 
   const refreshBrowserStorageInventory = async (): Promise<LocalStorageArtifact[]> => {
-    const items: LocalStorageArtifact[] = [];
-
-    if (typeof navigator !== 'undefined' && navigator.storage?.estimate) {
-      try {
-        const est = await navigator.storage.estimate();
-        const quotaMb = Math.round((est.quota ?? 0) / (1024 * 1024));
-        const usageMb = Number(((est.usage ?? 0) / (1024 * 1024)).toFixed(2));
-        setStorageStatsMb({ quota: quotaMb, usage: usageMb });
-        setStorageQuotaLabel(`${usageMb} MB / ${quotaMb} MB`);
-      } catch {
-        setStorageQuotaLabel('Available');
-      }
-    }
-
-    if (typeof caches !== 'undefined') {
-      try {
-        const keys = await caches.keys();
-        for (const cacheKey of keys) {
-          const cache = await caches.open(cacheKey);
-          const requests = await cache.keys();
-          const isOldVersion =
-            (cacheKey !== 'bustore-pwa-v2' && cacheKey !== 'bustore-wiki-offline-v1') &&
-            (cacheKey.includes('bustore-pwa-v1') ||
-              cacheKey.toLowerCase().includes('expired') ||
-              cacheKey.toLowerCase().includes('tmp'));
-          items.push({
-            id: `cache:${cacheKey}`,
-            key: cacheKey,
-            storageType: 'cache_storage',
-            sizeBytes: requests.length * 4096,
-            ageDays: isOldVersion ? 45 : 1,
-            expired: isOldVersion,
-            preview: `CacheStorage (${requests.length} cached entries)`,
-          });
-        }
-      } catch {
-        // ignore restricted cache storage
-      }
-    }
-
-    if (typeof localStorage !== 'undefined') {
-      try {
-        for (let i = 0; i < localStorage.length; i += 1) {
-          const k = localStorage.key(i);
-          if (!k) continue;
-          const val = localStorage.getItem(k) || '';
-          const lower = (k + val).toLowerCase();
-          const hasExpiredTag =
-            lower.includes('expired') ||
-            lower.includes('legacy') ||
-            lower.includes('old_policy') ||
-            lower.includes('tmp_token');
-          items.push({
-            id: `ls:${k}`,
-            key: k,
-            storageType: 'local_storage',
-            sizeBytes: new Blob([val]).size,
-            ageDays: hasExpiredTag ? 38 : 1,
-            expired: hasExpiredTag,
-            preview: val.slice(0, 220),
-          });
-        }
-      } catch {
-        // ignore restricted storage
-      }
-    }
-
-    setLocalArtifacts(items);
-    return items;
+    const inventory = await scanBrowserStorageInventory();
+    setLocalArtifacts(inventory.items);
+    setStorageStatsMb({ quota: inventory.quota, usage: inventory.usage });
+    setStorageQuotaLabel(
+      inventory.quota > 0
+        ? `${inventory.usage} MB / ${inventory.quota} MB`
+        : 'Available'
+    );
+    return inventory.items;
   };
 
   useEffect(() => {
@@ -432,7 +473,6 @@ export const BuStoreShieldScanner: React.FC<BuStoreShieldScannerProps> = ({
       }
     }
 
-    await refreshBrowserStorageInventory();
     await handleGrantStorageFolderAccess();
   };
 
@@ -603,6 +643,7 @@ export const BuStoreShieldScanner: React.FC<BuStoreShieldScannerProps> = ({
       } else if (artifact.storageType === 'local_storage' && typeof localStorage !== 'undefined') {
         localStorage.removeItem(artifact.key);
       }
+      storageInventoryCache = null;
       setLocalArtifacts((prev) =>
         prev.map((item) => (item.id === artifact.id ? { ...item, deleted: true } : item))
       );

@@ -42,6 +42,43 @@ interface SecurityScannerProps {
 
 type FilterTab = 'all' | 'cloaked' | 'outdated' | 'safe';
 type ScannerToolMode = 'packages' | 'manifest';
+const PACKAGE_PAGE_SIZE = 20;
+
+const ScanProgress = React.memo(
+  ({
+    phases,
+    phaseIndex,
+    currentPackage,
+    progress,
+  }: {
+    phases: string[];
+    phaseIndex: number;
+    currentPackage: string;
+    progress: number;
+  }) => (
+    <div className="bg-[#EBF5FA] dark:bg-[#152B39] border border-[#136F9D]/30 rounded-2xl p-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+        <div>
+          <div className="text-sm font-bold text-[#1E242B] dark:text-slate-100">
+            {phases[phaseIndex]}
+          </div>
+          <div className="text-xs text-[#475569] dark:text-slate-300 font-mono mt-0.5 truncate">
+            {currentPackage}
+          </div>
+        </div>
+        <div className="text-sm font-bold text-[#136F9D] dark:text-[#38BDF8] font-mono tabular-nums">
+          {progress}%
+        </div>
+      </div>
+      <div className="w-full bg-white dark:bg-[#121519] h-2 rounded-full overflow-hidden border border-[#136F9D]/30">
+        <div
+          className="h-full bg-[#136F9D] transition-all duration-150 rounded-full"
+          style={{ width: `${progress}%` }}
+        />
+      </div>
+    </div>
+  )
+);
 
 function applyPersistedRemediations(
   baseline: ScannedAppItem[],
@@ -99,6 +136,8 @@ export const SecurityScanner: React.FC<SecurityScannerProps> = ({
 
   const [activeFilter, setActiveFilter] = useState<FilterTab>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
+  const [appPage, setAppPage] = useState(0);
   const [expandedAppId, setExpandedAppId] = useState<string | null>('legacy-file-bridge');
   const [usbSeed, setUsbSeed] = useState<UsbExternalScanSeed | null>(null);
 
@@ -127,7 +166,12 @@ export const SecurityScanner: React.FC<SecurityScannerProps> = ({
     };
   }, []);
 
-  const scanPhases = isThai
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearchQuery(searchQuery), 180);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  const scanPhases = useMemo(() => isThai
     ? [
         'ตรวจจับพฤติกรรมอำพรางหน้าจอ (Cloaked Overlay / Tapjacking)',
         'ตรวจสอบนโยบายล้าหลังและ Target SDK < 34',
@@ -139,7 +183,7 @@ export const SecurityScanner: React.FC<SecurityScannerProps> = ({
         'Auditing Outdated SDK Policies (Target SDK < 34)',
         'Checking APK Signatures & Cleartext HTTP Traffic',
         'Cross-referencing Android Developer News 2.6+ Rules',
-      ];
+      ], [isThai]);
 
   const handleStartScan = () => {
     if (isScanning) return;
@@ -165,14 +209,16 @@ export const SecurityScanner: React.FC<SecurityScannerProps> = ({
     scanTimerRef.current = setInterval(() => {
       step += 1;
       const pct = Math.min(100, Math.round((step / totalSteps) * 100));
-      setScanProgress(pct);
+      if (step % 2 === 0 || step >= totalSteps) {
+        setScanProgress(pct);
 
-      const pkgIdx = Math.min(
-        baselineApps.length - 1,
-        Math.floor((step / totalSteps) * baselineApps.length)
-      );
-      setCurrentScanningPkg(baselineApps[pkgIdx]?.packageName || '');
-      setScanPhaseIndex(Math.min(3, Math.floor((step / totalSteps) * 4)));
+        const pkgIdx = Math.min(
+          baselineApps.length - 1,
+          Math.floor((step / totalSteps) * baselineApps.length)
+        );
+        setCurrentScanningPkg(baselineApps[pkgIdx]?.packageName || '');
+        setScanPhaseIndex(Math.min(3, Math.floor((step / totalSteps) * 4)));
+      }
 
       if (step >= totalSteps) {
         if (scanTimerRef.current) {
@@ -311,29 +357,40 @@ export const SecurityScanner: React.FC<SecurityScannerProps> = ({
     }
   };
 
+  const searchableApps = useMemo(
+    () =>
+      apps.map((app) => ({
+        app,
+        searchText: `${app.appName} ${app.packageName} ${app.cveIds.join(' ')}`.toLowerCase(),
+      })),
+    [apps]
+  );
   const filteredApps = useMemo(() => {
-    return apps.filter((app) => {
-      const isSafe = app.patched || app.severity === 'safe';
-      const matchesTab =
-        activeFilter === 'all' ||
-        (activeFilter === 'cloaked' &&
-          !isSafe &&
-          (app.policyCategory === 'cloaked_behavior' || app.policyCategory === 'permission_overreach')) ||
-        (activeFilter === 'outdated' &&
-          !isSafe &&
-          (app.policyCategory === 'outdated_sdk' || app.targetSdk < 34)) ||
-        (activeFilter === 'safe' && isSafe);
+    const query = debouncedSearchQuery.trim().toLowerCase();
+    return searchableApps
+      .filter(({ app, searchText }) => {
+        const isSafe = app.patched || app.severity === 'safe';
+        const matchesTab =
+          activeFilter === 'all' ||
+          (activeFilter === 'cloaked' &&
+            !isSafe &&
+            (app.policyCategory === 'cloaked_behavior' ||
+              app.policyCategory === 'permission_overreach')) ||
+          (activeFilter === 'outdated' &&
+            !isSafe &&
+            (app.policyCategory === 'outdated_sdk' || app.targetSdk < 34)) ||
+          (activeFilter === 'safe' && isSafe);
 
-      const q = searchQuery.trim().toLowerCase();
-      const matchesSearch =
-        q === '' ||
-        app.appName.toLowerCase().includes(q) ||
-        app.packageName.toLowerCase().includes(q) ||
-        app.cveIds.some((c) => c.toLowerCase().includes(q));
+        return matchesTab && (query === '' || searchText.includes(query));
+      })
+      .map(({ app }) => app);
+  }, [searchableApps, activeFilter, debouncedSearchQuery]);
 
-      return matchesTab && matchesSearch;
-    });
-  }, [apps, activeFilter, searchQuery]);
+  useEffect(() => {
+    setAppPage(0);
+  }, [activeFilter, apps, debouncedSearchQuery]);
+
+  const visibleApps = filteredApps.slice(0, (appPage + 1) * PACKAGE_PAGE_SIZE);
 
   const getSeverityPresentation = (severity: VulnerabilitySeverity, patched: boolean) => {
     if (patched || severity === 'safe') {
@@ -596,27 +653,12 @@ export const SecurityScanner: React.FC<SecurityScannerProps> = ({
 
             {/* Live Progress */}
             {isScanning && (
-              <div className="bg-[#EBF5FA] dark:bg-[#152B39] border border-[#136F9D]/30 rounded-2xl p-5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-                  <div>
-                    <div className="text-sm font-bold text-[#1E242B] dark:text-slate-100">
-                      {scanPhases[scanPhaseIndex]}
-                    </div>
-                    <div className="text-xs text-[#475569] dark:text-slate-300 font-mono mt-0.5 truncate">
-                      {currentScanningPkg}
-                    </div>
-                  </div>
-                  <div className="text-sm font-bold text-[#136F9D] dark:text-[#38BDF8] font-mono tabular-nums">
-                    {scanProgress}%
-                  </div>
-                </div>
-                <div className="w-full bg-white dark:bg-[#121519] h-2 rounded-full overflow-hidden border border-[#136F9D]/30">
-                  <div
-                    className="h-full bg-[#136F9D] transition-all duration-150 rounded-full"
-                    style={{ width: `${scanProgress}%` }}
-                  />
-                </div>
-              </div>
+              <ScanProgress
+                phases={scanPhases}
+                phaseIndex={scanPhaseIndex}
+                currentPackage={currentScanningPkg}
+                progress={scanProgress}
+              />
             )}
 
             {/* Main Scanner Table */}
@@ -689,7 +731,7 @@ export const SecurityScanner: React.FC<SecurityScannerProps> = ({
 
               {filteredApps.length > 0 ? (
                 <div className="divide-y divide-[#E2E8F0] dark:divide-[#2C3542]">
-                  {filteredApps.map((app) => {
+                  {visibleApps.map((app) => {
                     const effectiveSeverity = app.patched ? 'safe' : app.severity;
                     const { label, textColor, Icon } = getSeverityPresentation(
                       effectiveSeverity,
@@ -832,6 +874,17 @@ export const SecurityScanner: React.FC<SecurityScannerProps> = ({
                       </div>
                     );
                   })}
+                  {visibleApps.length < filteredApps.length && (
+                    <div className="p-4 text-center">
+                      <button
+                        type="button"
+                        onClick={() => setAppPage((page) => page + 1)}
+                        className="min-h-[40px] px-4 py-2 text-xs font-semibold text-[#136F9D] dark:text-[#38BDF8] border border-[#136F9D]/30 rounded-xl"
+                      >
+                        {isThai ? 'โหลดแพ็กเกจเพิ่มเติม' : 'Load more packages'}
+                      </button>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="py-12 px-6 text-center">

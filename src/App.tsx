@@ -3,23 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Navbar, ThemeMode, WorkspaceTab } from './components/Navbar';
-import { BrandSplashIntro } from './components/BrandSplashIntro';
-import { HeroStatusCard } from './components/HeroStatusCard';
-import { SecurityScanner } from './components/SecurityScanner';
-import { BatteryHealthCard } from './components/BatteryHealthCard';
-import { AutoUpdateSection } from './components/AutoUpdateSection';
-import { PreUpdateChecklist } from './components/PreUpdateChecklist';
-import { RoadmapExplorer } from './components/RoadmapExplorer';
-import { WikipediaMasterTable } from './components/WikipediaMasterTable';
-import { TroubleshootingSection } from './components/TroubleshootingSection';
-import { CommunityPortal } from './components/CommunityPortal';
-import { SettingsGuideModal } from './components/SettingsGuideModal';
-import { OtaSimulatorModal } from './components/OtaSimulatorModal';
-import { ApkDownloadModal } from './components/ApkDownloadModal';
-import { ProfilePreviewModal } from './components/ProfilePreviewModal';
-import { MobilePwaEdition } from './components/MobilePwaEdition';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { Footer } from './components/Footer';
 import {
@@ -44,6 +29,59 @@ import { CheckCircle2, Download, ShieldCheck, Smartphone, Users } from 'lucide-r
 
 const SPLASH_SESSION_KEY = 'bustore_splash_seen';
 const THEME_STORAGE_KEY = 'bustore_theme';
+const BrandSplashIntro = lazy(() =>
+  import('./components/BrandSplashIntro').then((module) => ({ default: module.BrandSplashIntro }))
+);
+const HeroStatusCard = lazy(() =>
+  import('./components/HeroStatusCard').then((module) => ({ default: module.HeroStatusCard }))
+);
+const SecurityScanner = lazy(() =>
+  import('./components/SecurityScanner').then((module) => ({ default: module.SecurityScanner }))
+);
+const BatteryHealthCard = lazy(() =>
+  import('./components/BatteryHealthCard').then((module) => ({ default: module.BatteryHealthCard }))
+);
+const AutoUpdateSection = lazy(() =>
+  import('./components/AutoUpdateSection').then((module) => ({ default: module.AutoUpdateSection }))
+);
+const PreUpdateChecklist = lazy(() =>
+  import('./components/PreUpdateChecklist').then((module) => ({ default: module.PreUpdateChecklist }))
+);
+const RoadmapExplorer = lazy(() =>
+  import('./components/RoadmapExplorer').then((module) => ({ default: module.RoadmapExplorer }))
+);
+const WikipediaMasterTable = lazy(() =>
+  import('./components/WikipediaMasterTable').then((module) => ({ default: module.WikipediaMasterTable }))
+);
+const TroubleshootingSection = lazy(() =>
+  import('./components/TroubleshootingSection').then((module) => ({ default: module.TroubleshootingSection }))
+);
+const CommunityPortal = lazy(() =>
+  import('./components/CommunityPortal').then((module) => ({ default: module.CommunityPortal }))
+);
+const SettingsGuideModal = lazy(() =>
+  import('./components/SettingsGuideModal').then((module) => ({ default: module.SettingsGuideModal }))
+);
+const OtaSimulatorModal = lazy(() =>
+  import('./components/OtaSimulatorModal').then((module) => ({ default: module.OtaSimulatorModal }))
+);
+const ApkDownloadModal = lazy(() =>
+  import('./components/ApkDownloadModal').then((module) => ({ default: module.ApkDownloadModal }))
+);
+const ProfilePreviewModal = lazy(() =>
+  import('./components/ProfilePreviewModal').then((module) => ({ default: module.ProfilePreviewModal }))
+);
+const MobilePwaEdition = lazy(() =>
+  import('./components/MobilePwaEdition').then((module) => ({ default: module.MobilePwaEdition }))
+);
+
+function AppLoadingFallback() {
+  return (
+    <div className="flex min-h-32 items-center justify-center text-sm text-slate-500" role="status">
+      Loading...
+    </div>
+  );
+}
 
 function getBrandDevice(brand: BrandId): DeviceProfile {
   const summary = BRAND_SUMMARIES.find((b) => b.brand === brand) || BRAND_SUMMARIES[0];
@@ -177,7 +215,7 @@ export default function App() {
       const stats = await getWikipediaCacheStats();
       if (!active) return;
       const isOutdatedVersion = stats.snapshotVersion !== WIKI_SNAPSHOT_VERSION;
-      if (stats.enabled && (!stats.hasSwCache || !stats.hasLocalSnapshot || isOutdatedVersion)) {
+      if (stats.enabled && (!stats.hasSwCache || isOutdatedVersion)) {
         await persistWikipediaOfflineSnapshot();
         const refreshed = await getWikipediaCacheStats();
         if (active) {
@@ -435,28 +473,34 @@ export default function App() {
   if (isMobileEdition) {
     return (
       <>
-        <MobilePwaEdition
-          language={language}
-          onLanguageChange={handleLanguageChange}
-          theme={theme}
-          onToggleTheme={handleToggleTheme}
-          selectedBrand={selectedBrand}
-          onSelectBrand={handleSelectBrand}
-          device={currentDevice}
-          availableUpdate={availableUpdate}
-          onExitMobileMode={() => handleSwitchMobileEdition(false)}
-          onOpenApkModal={() => setShowApkModal(true)}
-          onNotify={triggerToast}
-        />
+        <Suspense fallback={<AppLoadingFallback />}>
+          <MobilePwaEdition
+            language={language}
+            onLanguageChange={handleLanguageChange}
+            theme={theme}
+            onToggleTheme={handleToggleTheme}
+            selectedBrand={selectedBrand}
+            onSelectBrand={handleSelectBrand}
+            device={currentDevice}
+            availableUpdate={availableUpdate}
+            onExitMobileMode={() => handleSwitchMobileEdition(false)}
+            onOpenApkModal={() => setShowApkModal(true)}
+            onNotify={triggerToast}
+          />
+        </Suspense>
 
         <OfflineIndicator language={language} />
 
-        <ApkDownloadModal
-          isOpen={showApkModal}
-          onClose={() => setShowApkModal(false)}
-          language={language}
-          onOpenMobileEdition={() => handleSwitchMobileEdition(true)}
-        />
+        {showApkModal && (
+          <Suspense fallback={null}>
+            <ApkDownloadModal
+              isOpen={showApkModal}
+              onClose={() => setShowApkModal(false)}
+              language={language}
+              onOpenMobileEdition={() => handleSwitchMobileEdition(true)}
+            />
+          </Suspense>
+        )}
 
         {toastMessage && (
           <div className="fixed top-16 right-4 z-50 max-w-xs">
@@ -472,7 +516,11 @@ export default function App() {
 
   return (
     <div className="min-h-screen w-full overflow-x-clip bg-white dark:bg-[#121519] text-[#1E242B] dark:text-slate-100 flex flex-col font-sans selection:bg-[#136F9D] selection:text-white border-x-2 sm:border-x-4 border-[#1877F2] transition-colors">
-      {showSplash && <BrandSplashIntro onDismiss={handleDismissSplash} />}
+      {showSplash && (
+        <Suspense fallback={null}>
+          <BrandSplashIntro onDismiss={handleDismissSplash} />
+        </Suspense>
+      )}
 
       <Navbar
         language={language}
@@ -491,7 +539,8 @@ export default function App() {
       />
 
       <main className="flex-1 pb-20 md:pb-0">
-        {activeTab === 'overview' && (
+        <Suspense fallback={<AppLoadingFallback />}>
+          {activeTab === 'overview' && (
           <>
             <HeroStatusCard
               selectedBrand={selectedBrand}
@@ -620,14 +669,15 @@ export default function App() {
           </>
         )}
 
-        {activeTab === 'community' && (
-          <CommunityPortal
-            language={language}
-            selectedBrand={selectedBrand}
-            onNotify={triggerToast}
-            onOpenProfile={handleOpenProfileViewer}
-          />
-        )}
+          {activeTab === 'community' && (
+            <CommunityPortal
+              language={language}
+              selectedBrand={selectedBrand}
+              onNotify={triggerToast}
+              onOpenProfile={handleOpenProfileViewer}
+            />
+          )}
+        </Suspense>
       </main>
 
       <Footer language={language} onTabChange={handleTabChange} />
@@ -672,47 +722,56 @@ export default function App() {
       </div>
 
       {/* Modals */}
-      {availableUpdate && (
-        <OtaSimulatorModal
-          isOpen={showOtaModal}
-          onClose={() => setShowOtaModal(false)}
-          device={currentDevice}
-          updatePackage={availableUpdate}
-          onCompleteUpdate={handleCompleteUpdate}
-          language={language}
-        />
+      {showOtaModal && availableUpdate && (
+        <Suspense fallback={null}>
+          <OtaSimulatorModal
+            isOpen={showOtaModal}
+            onClose={() => setShowOtaModal(false)}
+            device={currentDevice}
+            updatePackage={availableUpdate}
+            onCompleteUpdate={handleCompleteUpdate}
+            language={language}
+          />
+        </Suspense>
       )}
 
-      <SettingsGuideModal
-        isOpen={showSettingsModal}
-        onClose={() => setShowSettingsModal(false)}
-        language={language}
-        aggressiveWikiCache={aggressiveWikiCache}
-        onToggleAggressiveWikiCache={handleToggleAggressiveWikiCache}
-        wikiCacheStats={wikiCacheStats}
-        onRefreshWikiCache={handleRefreshWikiCache}
-        isCacheBusy={isWikiCacheBusy}
-      />
+      {showSettingsModal && (
+        <Suspense fallback={null}>
+          <SettingsGuideModal
+            isOpen={showSettingsModal}
+            onClose={() => setShowSettingsModal(false)}
+            language={language}
+            aggressiveWikiCache={aggressiveWikiCache}
+            onToggleAggressiveWikiCache={handleToggleAggressiveWikiCache}
+            wikiCacheStats={wikiCacheStats}
+            onRefreshWikiCache={handleRefreshWikiCache}
+            isCacheBusy={isWikiCacheBusy}
+          />
+        </Suspense>
+      )}
 
-      <ApkDownloadModal
-        isOpen={showApkModal}
-        onClose={() => setShowApkModal(false)}
-        language={language}
-        onOpenMobileEdition={() => handleSwitchMobileEdition(true)}
-      />
+      {showApkModal && (
+        <Suspense fallback={null}>
+          <ApkDownloadModal
+            isOpen={showApkModal}
+            onClose={() => setShowApkModal(false)}
+            language={language}
+            onOpenMobileEdition={() => handleSwitchMobileEdition(true)}
+          />
+        </Suspense>
+      )}
 
-      <ProfilePreviewModal
-        isOpen={Boolean(profileModalSubject)}
-        onClose={() => setProfileModalSubject(null)}
-        language={language}
-        subject={
-          profileModalSubject || {
-            displayName: 'Developer Google 2.6',
-            handle: 'android_dev_26',
-          }
-        }
-        onNotify={triggerToast}
-      />
+      {profileModalSubject && (
+        <Suspense fallback={null}>
+          <ProfilePreviewModal
+            isOpen
+            onClose={() => setProfileModalSubject(null)}
+            language={language}
+            subject={profileModalSubject}
+            onNotify={triggerToast}
+          />
+        </Suspense>
+      )}
 
       {/* Crisp Dual-Mode System Notification Toast */}
       {toastMessage && (
