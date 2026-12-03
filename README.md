@@ -91,6 +91,8 @@
 
 คู่มือติดตั้งและแก้ไขปัญหาบน Linux Mint: [docs/linux-installation.md](docs/linux-installation.md)
 
+คู่มือตั้งค่าโฮสต์ Firebase Hosting + Cloud Run: [docs/firebase-cloud-run.md](docs/firebase-cloud-run.md)
+
 ### 1. ติดตั้ง Dependencies
 ```bash
 npm install
@@ -109,8 +111,8 @@ npm run dev
 ### 4. ตรวจสอบ TypeScript, Build และรัน Production
 ```bash
 npm run lint    # ตรวจสอบ TypeScript (tsc --noEmit)
-npm run build   # สร้างไฟล์ production ใน dist/
-npm start       # รัน production server (node server.ts)
+npm run build   # สร้าง frontend ใน dist/ และ backend bundle ที่ server.js
+npm start       # รัน production server
 ```
 
 ---
